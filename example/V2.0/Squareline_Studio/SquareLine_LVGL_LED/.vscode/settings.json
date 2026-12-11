@@ -1,0 +1,19 @@
+{
+  "files.associations": {
+    "bsp_illuminate.h": "c",
+    "bsp_dht20.h": "c",
+    "bsp_display.h": "c",
+    "bsp_extra.h": "c",
+    "lvgl.h": "c"
+  },
+  "idf.flashType": "UART",
+  "idf.portWin": "COM83",
+  "idf.port": "COM83",
+  "idf.openOcdConfigs": [
+    "board/esp32p4-builtin.cfg"
+  ],
+  "idf.currentSetup": "E:\\CodeX_CcSwitch\\ESP-IDF\\.espressif\\v5.5.4\\esp-idf",
+  "idf.customExtraVars": {
+    "IDF_TARGET": "esp32p4"
+  }
+}

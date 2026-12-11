@@ -1,0 +1,29 @@
+# ============================================================================
+# 工程级 sdkconfig 默认值
+#
+# 这些值只在 sdkconfig 被「重新生成」时生效，例如：
+#   - 第一次配置本工程（sdkconfig 不存在）
+#   - VS Code 里换了目标芯片 / 执行 idf.py set-target esp32p4
+#   - 手动删除 sdkconfig 后重新 build
+#
+# 日常改配置走 menuconfig（会写进 sdkconfig，优先级高于本文件）。
+# ============================================================================
+
+
+# ── ESP32-P4 芯片版本 ───────────────────────────────────────────────────────
+# V2.0 板使用 ESP32-P4 V3.2，选择 ESP-IDF 的 rev >= 3.0 分支。
+CONFIG_IDF_TARGET="esp32p4"
+# CONFIG_ESP32P4_SELECTS_REV_LESS_V3 is not set
+CONFIG_ESP32P4_REV_MIN_300=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_400=y
+
+
+# ── 板级硬件配置（与 partitions.csv 配套，防止 set-target 后丢失）─────────────
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_HEX=y
+CONFIG_SPIRAM_SPEED_250M=y
+CONFIG_LV_COLOR_DEPTH_16=y
+CONFIG_LV_FONT_MONTSERRAT_48=y
