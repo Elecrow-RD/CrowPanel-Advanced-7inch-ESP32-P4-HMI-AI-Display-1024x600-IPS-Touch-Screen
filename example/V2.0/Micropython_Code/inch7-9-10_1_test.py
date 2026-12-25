@@ -32,39 +32,9 @@ LED = Pin(48, Pin.OUT)  # Set GPIO pin 48 to output mode
 def device_init():
     lv.init()
     lcd.init()
-    lcd.clear(0xFFFFFF) # Fill the entire screen with white
-    lcd.backlight_set(50) # Enable backlight (0~100)
-    print("✅ MIPI LCD hardware initialization completed")
-
-    # Create LVGL display instance
-    display = lv.display_create(WIDTH, HEIGHT)
-    display.set_default()
-
-    # Configure display buffers and flush callback
-    BUFFER_SIZE = (WIDTH * HEIGHT * 3)
-    draw_buf1 = bytearray(BUFFER_SIZE)
-    draw_buf2 = bytearray(BUFFER_SIZE)
-
-    display.set_buffers(
-        draw_buf1, 
-        draw_buf2, 
-        len(draw_buf1), 
-        lv.DISPLAY_RENDER_MODE.PARTIAL
-    )
-
-    def flush_cb(display, area, color_p):
-        w = area.x2 - area.x1 + 1
-        h = area.y2 - area.y1 + 1
-        size_in_bytes = w * h * 3
-        try:
-            data_view = color_p.__dereference__(size_in_bytes)
-            lcd.flush(area.x1, area.y1, area.x2, area.y2, data_view)
-        except Exception as e:
-            print(f"❌ LCD refresh exception: {e}")
-        display.flush_ready()
-
-    display.set_flush_cb(flush_cb)
-    print("✅ LVGL display initialization completed")
+    lcd.audio_power_init()
+    lcd.backlight_set(0)
+    print("✅ MIPI LCD and peripheral power initialized")
 
     i2c_bus = I2C.Bus(
         host=I2C_BUS,
@@ -72,41 +42,79 @@ def device_init():
         sda=I2C_SDA_PIN,
         freq=I2C_FREQ,
     )
-    print(f"\n📡 Devices on I2C bus: {[hex(d) for d in i2c_bus.scan()]}")
+    devices = i2c_bus.scan()
+    print("Devices on I2C bus:", [hex(addr) for addr in devices])
 
-    i2c_dht20 = I2C.Device(
-        bus = i2c_bus, 
-        dev_id = DHT20.I2C_ADDR, 
-        reg_bits=8,
-    )
-
-    # Initialize DHT20 sensor
-    try :
-        dht20 = DHT20(i2c_dht20)
-    except Exception as e:
-        sys.print_exception(e)
-        print('Failed to initialize DHT20 sensor!')
-
-    # Initialize GT911 touch driver
     device_gt911 = I2C.Device(
         bus=i2c_bus,
         dev_id=GT911.I2C_ADDR,
         reg_bits=16,
     )
+    if GT911.I2C_ADDR in devices:
+        touch = GT911(device=device_gt911)
+    else:
+        touch = GT911(
+            device=device_gt911,
+            reset_pin=TOUCH_RST_PIN,
+            interrupt_pin=TOUCH_INT_PIN,
+        )
 
-    touch = GT911(
-        device=device_gt911,
-        reset_pin=TOUCH_RST_PIN,
-        interrupt_pin=TOUCH_INT_PIN,
+    # Create LVGL display instance
+    display = lv.display_create(WIDTH, HEIGHT)
+    display.set_default()
+
+    # Configure display buffers and flush callback
+    display.set_color_format(lv.COLOR_FORMAT.RGB565)
+
+    draw_buffer = bytearray(WIDTH * 60 * 2)
+
+    display.set_buffers(
+        draw_buffer,
+        None,
+        len(draw_buffer),
+        lv.DISPLAY_RENDER_MODE.PARTIAL
     )
+
+    def flush_cb(display, area, color_p):
+        w = area.x2 - area.x1 + 1
+        h = area.y2 - area.y1 + 1
+        size_in_bytes = w * h * 2
+        try:
+            data_view = color_p.__dereference__(size_in_bytes)
+            lcd.flush(area.x1, area.y1, area.x2, area.y2, data_view)
+        except Exception as e:
+            print(f"❌ LCD refresh exception: {e}")
+        finally:
+            display.flush_ready()
+
+    display.set_flush_cb(flush_cb)
+    print("✅ LVGL display initialization completed")
+
+    i2c_dht20 = I2C.Device(
+        bus=i2c_bus,
+        dev_id=DHT20.I2C_ADDR,
+        reg_bits=8,
+    )
+    dht20 = DHT20(i2c_dht20)
 
     indev = lv.indev_create()
     indev.set_type(lv.INDEV_TYPE.POINTER)
-    indev.set_read_cb(touch._get_coords)
-    # indev.set_display(display)  # NOQA
-    # indev.enable(False)  # NOQA
 
-    return display, touch, dht20
+    touch_errors = [0]
+
+    def touch_read_cb(indev, data):
+        try:
+            touch._get_coords(indev, data)
+        except Exception as e:
+            data.state = lv.INDEV_STATE.RELEASED
+            touch_errors[0] += 1
+            if touch_errors[0] == 1 or touch_errors[0] % 20 == 0:
+                print(f"Touch read error ({touch_errors[0]}): {e}")
+
+    indev.set_read_cb(touch_read_cb)
+    indev.set_display(display)
+
+    return display, draw_buffer, indev, touch, dht20
 
 
 # --------------------------
@@ -204,7 +212,7 @@ def create_lvgl_ui():
 def main():
     try:
         # Initialize hardware devices
-        display, touch, dht20 = device_init()
+        display, draw_buffer, indev, touch, dht20 = device_init()
         
         # Build UI
         ui_Screen1, ui_Label1, ui_Label2 = create_lvgl_ui()
@@ -218,24 +226,32 @@ def main():
         hum = dht20.humidity()
         ui_Label1.set_text(f"{round(temp, 1)}")  
         ui_Label2.set_text(f"{round(hum)}")
+        lv.refr_now(display)
+        lcd.backlight_set(50)
 
         # Record the last sensor reading time
         last_dht_time = time.ticks_ms()
+        last_lv_tick = last_dht_time
         
         print("Initialization completed, entering main loop...")
 
         # Run LVGL polling event loop
         while True:
             current_time = time.ticks_ms()
+            lv.tick_inc(time.ticks_diff(current_time, last_lv_tick))
+            last_lv_tick = current_time
             
             # 1. Decouple sensor reading: read sensor every 1000 ms (1 second) without blocking UI
             if time.ticks_diff(current_time, last_dht_time) >= 1000:
-                dht20.measure()
-                temp = dht20.temperature()
-                hum = dht20.humidity()
+                try:
+                    dht20.measure()
+                    temp = dht20.temperature()
+                    hum = dht20.humidity()
 
-                ui_Label1.set_text(f"{round(temp, 1)}")  
-                ui_Label2.set_text(f"{round(hum)}")
+                    ui_Label1.set_text(f"{round(temp, 1)}")
+                    ui_Label2.set_text(f"{round(hum)}")
+                except Exception as e:
+                    print(f"DHT20 read error: {e}")
 
                 # print(f"temperature: {round(temp, 1)} C")  
                 # print(f"humidity: {round(hum)} %")
@@ -243,7 +259,6 @@ def main():
                 last_dht_time = current_time
 
             # 2. LVGL heartbeat and event handling (very important)
-            lv.tick_inc(5)         # Notify LVGL that 5 ms have passed
             lv.timer_handler()     # Handle redraw and touch events
             
             # 3. Very short sleep to ensure UI frame rate and touch responsiveness
