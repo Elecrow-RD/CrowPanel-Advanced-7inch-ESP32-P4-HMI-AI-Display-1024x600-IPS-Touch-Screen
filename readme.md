@@ -12,7 +12,6 @@
 | 2    | V1.1     | V1.1     | old |
 | 3    | V1.2     | V1.2     | old |
 | 4 | V1.3 | V1.2 | old |
-| 5 | V2.0 | V2.0 | latest |
 
 
 **Version 1.1 Update**
@@ -28,10 +27,6 @@ Based on the V1.1 version, V1.2 further optimized the communication stability of
 **Version 1.3 Update**
 
 V1.3 Adds certification screen printing based on version 1.2; there are no circuit modifications. The code and course materials from version 1.2 can still be used.
-
-**Version 2.0 Update**
-
-The V2.0 P4 controller uses the P4 V3.2 chip. Based on version 1.3, the design has been modified from a single-microphone + NS4168 configuration to a dual-microphone ES7210 + ES8311 configuration, and an RTC module has been added. The code uses version 2.0.
 
 
 
